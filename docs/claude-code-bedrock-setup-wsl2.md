@@ -591,6 +591,7 @@ export AWS_SESSION_TOKEN=your-session-token   # 一時的な認証情報のと�
 ## 参考リンク
 
 - 関連ドキュメント: [Windows の VS Code から WSL2 の Claude Code を使う](claude-code-vscode-wsl2.md)
+- 関連ドキュメント: [WSL2 に直接入れる構成と Dev Container 構成の比較](wsl2-vs-devcontainer.md)
 - Claude Code on Amazon Bedrock: https://code.claude.com/docs/en/amazon-bedrock
 - Claude Code モデル設定: https://code.claude.com/docs/en/model-config
 - Claude Code 環境変数一覧: https://code.claude.com/docs/en/env-vars
