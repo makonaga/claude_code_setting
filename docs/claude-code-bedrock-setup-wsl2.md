@@ -4,6 +4,7 @@ Windows の WSL2 Ubuntu に入れた Claude Code の接続先を、個人契約�
 
 - 最終確認日: 2026-12-12（Claude Code 公式ドキュメント `code.claude.com/docs/en/amazon-bedrock` をもとに作成）
 - 対象: AWS アカウントは持っているが、Bedrock はまだ使っていない人
+- このドキュメントの構成: **リージョン `us-west-2`（米国西部・オレゴン）**、メインモデルは **Opus**（Opus 5.5）
 
 ---
 
@@ -52,7 +53,7 @@ Windows の WSL2 Ubuntu に入れた Claude Code の接続先を、個人契約�
 | 項目 | 内容 |
 |---|---|
 | 料金 | Bedrock は **AWS からの従量課金**（使ったトークン量に応じて請求）です。Claude の個人プランの月額料金とは別で、プランの使用量上限もなくなります。 |
-| デフォルトモデル | 何も指定しないと、メインモデルは **Opus 5.5** になります。公式ドキュメントでも「メインモデルを固定しないと Opus の料金で請求される」と注意されています。費用を抑えたいときは Step 8 で Sonnet などに固定してください。 |
+| デフォルトモデル | Bedrock では何も指定しなくてもメインモデルは **Opus 5.5** です。このドキュメントでは、Claude Code の更新でデフォルトが変わっても困らないよう、Opus 5.5 を明示的に固定します（Step 6・Step 8）。Opus は Sonnet より 1 トークンあたりの料金が高いので、Step 9 の予算アラートは必ず設定してください。 |
 | 使えない機能 | Bedrock では **WebSearch ツールが使えません**。 |
 | `/logout` | Bedrock 利用中は `/logout` コマンドを使えません（認証は AWS の認証情報で行うため）。 |
 | 個人プランのログイン情報 | Bedrock に切り替えても、個人プランのログイン情報は残ります。設定を戻せば個人プランに戻せます（[戻し方](#個人プランに戻す方法)）。個人プランを解約するつもりなら、切り替える**前**に Claude Code で `/logout` しておくと後片付けが楽です（任意）。 |
@@ -100,16 +101,13 @@ env | grep -E '^(ANTHROPIC|CLAUDE|AWS)_' || echo "該当なし"
 
 ## Step 1: リージョンを決める
 
-どの AWS リージョンの Bedrock を使うか決めます。迷ったら **`us-east-1`（バージニア北部）** で問題ありません。
+このドキュメントでは **`us-west-2`（米国西部・オレゴン）** の Bedrock を使います。
 
-| リージョン | 特徴 |
-|---|---|
-| `us-east-1`（推奨） | 使えるモデルが最も多く、Claude Code のデフォルトでもあります。モデル ID は `us.` で始まる推論プロファイルを使います。 |
-| `ap-northeast-1`（東京） | `apac.`（アジア太平洋）や `jp.`（日本国内）の推論プロファイルを使います。リージョンによって使えるモデルが違うので、Step 5 のコマンドで必ず確認してください。 |
+- コンソール上の表示名は `米国西部 (オレゴン) us-west-2` です。
+- `us-west-2` は `us-*` リージョンなので、モデル ID は **`us.` で始まる推論プロファイル**（例: `us.anthropic.claude-opus-5-5`）を使います。
+- `us.` の推論プロファイルは、リクエストを米国内の複数のリージョンに振り分けて処理します。呼び出し元（窓口）が `us-west-2` になる、という意味です。
 
-> データを日本国内で処理させたいなど特別な理由がなければ、`us-east-1` から始めるのが簡単です。
-
-以降の手順では `us-east-1` を例にします。別のリージョンにする場合は読み替えてください。
+> 別のリージョンにする場合は、以降の `us-west-2` を読み替えてください。リージョンによって使えるモデルが違うので、Step 5-3 のコマンドで必ず確認します。
 
 ---
 
@@ -118,10 +116,10 @@ env | grep -E '^(ANTHROPIC|CLAUDE|AWS)_' || echo "該当なし"
 Anthropic のモデルを初めて使うときは、AWS アカウントごとに一度だけ **ユースケースフォーム** の提出が必要です。
 
 1. AWS マネジメントコンソールにサインインします。
-2. 画面右上のリージョンを Step 1 で決めたもの（例: `米国東部 (バージニア北部) us-east-1`）に切り替えます。
+2. 画面右上のリージョンを `米国西部 (オレゴン) us-west-2` に切り替えます。
 3. サービス検索で **Amazon Bedrock** を開きます。
 4. 左メニューの **モデルカタログ（Model catalog）** を開きます。
-5. プロバイダー「Anthropic」のモデル（例: Claude Sonnet 4.6）を選びます。
+5. プロバイダー「Anthropic」のモデル（例: Claude Opus 5.5）を選びます。
 6. ユースケースフォームの提出を求められたら、内容を入力して送信します。
    - 会社名・用途などを聞かれます。個人利用なら個人名・「個人のソフトウェア開発支援」などで構いません。
    - 公式ドキュメントによると、**送信するとすぐにアクセスが許可されます**。
@@ -245,7 +243,7 @@ aws configure --profile claude-bedrock
 ```
 AWS Access Key ID [None]: （Step 3-3 のアクセスキー ID）
 AWS Secret Access Key [None]: （Step 3-3 のシークレットアクセスキー）
-Default region name [None]: us-east-1
+Default region name [None]: us-west-2
 Default output format [None]: json
 ```
 
@@ -262,17 +260,25 @@ aws sts get-caller-identity --profile claude-bedrock
 ### 5-3. 使える Claude のモデル（推論プロファイル）を確認する
 
 ```bash
-aws bedrock list-inference-profiles --region us-east-1 --profile claude-bedrock --query "inferenceProfileSummaries[?contains(inferenceProfileId, 'anthropic')].inferenceProfileId" --output table
+aws bedrock list-inference-profiles --region us-west-2 --profile claude-bedrock --query "inferenceProfileSummaries[?contains(inferenceProfileId, 'anthropic')].inferenceProfileId" --output table
 ```
 
 `us.anthropic.claude-...` のような ID が並べば OK です。**ここに出てくる ID が、Claude Code で指定できるモデル ID です**（Step 8 で使います）。
 
-### 5-4. 実際にモデルを呼び出してみる
-
-安価な Haiku 4.5 で短いメッセージを送り、エンドツーエンドで動くか確認します。
+Opus の ID だけに絞って確認する場合:
 
 ```bash
-aws bedrock-runtime converse --region us-east-1 --profile claude-bedrock --model-id us.anthropic.claude-haiku-4-5-20251001-v1:0 --messages '[{"role":"user","content":[{"text":"こんにちは。一言で返事してください。"}]}]' --query 'output.message.content[0].text' --output text
+aws bedrock list-inference-profiles --region us-west-2 --profile claude-bedrock --query "inferenceProfileSummaries[?contains(inferenceProfileId, 'claude-opus')].inferenceProfileId" --output table
+```
+
+一覧に **`us.anthropic.claude-opus-5-5`** があることを確認してください。ない場合は、一覧にある Opus の ID（例: `us.anthropic.claude-opus-4-8`）を以降の手順で使います。
+
+### 5-4. 実際に Opus を呼び出してみる
+
+使う予定の Opus 5.5 に短いメッセージを送り、エンドツーエンドで動くか確認します（料金は数円未満です）。
+
+```bash
+aws bedrock-runtime converse --region us-west-2 --profile claude-bedrock --model-id us.anthropic.claude-opus-5-5 --messages '[{"role":"user","content":[{"text":"こんにちは。一言で返事してください。"}]}]' --query 'output.message.content[0].text' --output text
 ```
 
 返事のテキストが表示されれば、AWS 側の準備は完了です。
@@ -299,10 +305,11 @@ aws bedrock-runtime converse --region us-east-1 --profile claude-bedrock --model
 3. ウィザードの質問に答えます。
    - **認証方法**: `~/.aws` の AWS プロファイル を選び、`claude-bedrock` を選択します。
      （他に「Bedrock API キー」「アクセスキーとシークレット」「環境変数にある認証情報」も選べます）
-   - **リージョン**: `us-east-1`
-   - ウィザードがアカウントで呼び出せる Claude モデルを確認し、**モデルを固定（pin）するか** 聞いてきます。費用を抑えたいなら、メインモデルに Sonnet 系を選んでおくと安心です（後から変更できます）。
+   - **リージョン**: `us-west-2`
+   - ウィザードがアカウントで呼び出せる Claude モデルを確認し、**モデルを固定（pin）するか** 聞いてきます。Opus には **Opus 5.5（`us.anthropic.claude-opus-5-5`）** を選んで固定します（後から変更できます）。
 4. 結果は `~/.claude/settings.json` の `env` ブロックに保存されます。
 5. Claude Code をいったん終了（`/exit` または `Ctrl+C` 2 回）して、もう一度 `claude` で起動します。
+6. `/model` を実行し、メインモデルが Opus になっているか確認します。違う場合は Opus を選んで `Enter` を押すと、今後のデフォルトとして保存されます。
 
 > 認証情報・リージョン・固定モデルを後から変えたいときは、もう一度 `/setup-bedrock` を実行します。
 
@@ -317,25 +324,29 @@ aws bedrock-runtime converse --region us-east-1 --profile claude-bedrock --model
    nano ~/.claude/settings.json
    ```
 
-3. `env` ブロックに以下を追加します。**既に他の設定がある場合は、それを消さずに `env` の中に項目を足してください。**
+3. 以下の内容にします。**既に他の設定がある場合は、それを消さずに `model` と `env` の項目を足してください。**
 
    ```json
    {
+     "model": "opus",
      "env": {
        "CLAUDE_CODE_USE_BEDROCK": "1",
        "AWS_PROFILE": "claude-bedrock",
-       "AWS_REGION": "us-east-1"
+       "AWS_REGION": "us-west-2",
+       "ANTHROPIC_DEFAULT_OPUS_MODEL": "us.anthropic.claude-opus-5-5"
      }
    }
    ```
 
-   | 変数 | 意味 |
+   | 項目 | 意味 |
    |---|---|
+   | `model` | メインモデル。`opus` エイリアスを指定します |
    | `CLAUDE_CODE_USE_BEDROCK` | `1` で Bedrock を使う |
    | `AWS_PROFILE` | Step 5 で作った AWS CLI のプロファイル名 |
    | `AWS_REGION` | Bedrock のリージョン（プロファイルにリージョンがあれば省略可能ですが、明示しておくと確実です） |
+   | `ANTHROPIC_DEFAULT_OPUS_MODEL` | `opus` エイリアスが指す Bedrock のモデル ID。Step 5-3 で確認した ID を書きます |
 
-4. 既存の設定に `"model": "claude-opus-4-1-20250805"` のような**個人プラン向けのフルモデル名**が書いてある場合は、その行を削除するか、`"opus"` / `"sonnet"` などのエイリアス、または Bedrock のモデル ID（Step 8 参照）に書き換えてください。
+4. 既存の設定に `"model": "claude-opus-4-1-20250805"` のような**個人プラン向けのフルモデル名**が書いてある場合は、上の例のとおり `"model": "opus"` に書き換えてください（`model` が 2 つあると JSON として不正になります）。
 5. JSON の書式が正しいか確認します（何も出力されずにエラーにならなければ OK）。
 
    ```bash
@@ -359,8 +370,8 @@ Claude Code を起動して、次のコマンドを実行します。
 以下を確認します。
 
 - プロバイダーが **Amazon Bedrock** になっている
-- リージョンが `us-east-1`（設定したもの）になっている（どこから読み込んだかも表示されます）
-- 使用中のモデル
+- リージョンが `us-west-2` になっている（どこから読み込んだかも表示されます）
+- 使用中のモデルが Opus（`us.anthropic.claude-opus-5-5`）になっている
 
 続けて簡単な質問（例: 「こんにちは」）を送り、返事が返ってくれば切り替え完了です。
 
@@ -387,30 +398,35 @@ Claude Code の中で `/model` を実行すると、モデル一覧から選べ�
 | `sonnet` エイリアス、バックグラウンド処理 | Sonnet 4.5 | `us.anthropic.claude-sonnet-4-5-20250929-v1:0` |
 | `haiku` エイリアス | Haiku 4.5 | `us.anthropic.claude-haiku-4-5-20251001-v1:0` |
 
-### 8-3. モデルを固定する（推奨）
+### 8-3. モデルを固定する
 
-エイリアス（`opus` / `sonnet` / `haiku`）が指すモデルを固定するには、`~/.claude/settings.json` の `env` に以下を追加します。以下は公式ドキュメントの例です。
+Step 6 方法 2 の設定（`"model": "opus"` と `ANTHROPIC_DEFAULT_OPUS_MODEL`）で、メインモデルは Opus 5.5 に固定されています。
+
+`sonnet` / `haiku` エイリアスや、バックグラウンド処理で使うモデルも固定しておきたい場合は、`env` に 2 行足します。`~/.claude/settings.json` の最終形の例です。
 
 ```json
 {
+  "model": "opus",
   "env": {
     "CLAUDE_CODE_USE_BEDROCK": "1",
     "AWS_PROFILE": "claude-bedrock",
-    "AWS_REGION": "us-east-1",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "us.anthropic.claude-opus-4-8",
+    "AWS_REGION": "us-west-2",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "us.anthropic.claude-opus-5-5",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "us.anthropic.claude-sonnet-4-6",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
   }
 }
 ```
 
-メインモデルそのものを指定したい場合は `ANTHROPIC_MODEL` を使います（例: `"ANTHROPIC_MODEL": "us.anthropic.claude-sonnet-4-6"`）。費用を抑えたいときに有効です。
+- `ANTHROPIC_DEFAULT_HAIKU_MODEL` は、`haiku` エイリアスに加えて**バックグラウンド処理**にも使われます。指定しない場合、バックグラウンド処理は Sonnet 4.5 で動きます。
+- Opus 4.8 を使いたい場合は、`ANTHROPIC_DEFAULT_OPUS_MODEL` を `us.anthropic.claude-opus-4-8` に変えます。
+- 環境変数 `ANTHROPIC_MODEL` でもメインモデルを指定できます。ただしこちらは `/model` で `Enter` を押して保存したデフォルトより優先されるため、このドキュメントでは `model` 設定を使っています。
 
 ### 8-4. 主なモデル ID（Bedrock Invoke API）
 
 | モデル | 指定する ID | 備考 |
 |---|---|---|
-| Opus 5.5 | `us.anthropic.claude-opus-5-5` | Bedrock でのデフォルト |
+| Opus 5.5 | `us.anthropic.claude-opus-5-5` | Bedrock でのデフォルト。このドキュメントで使うモデル |
 | Opus 4.8 | `us.anthropic.claude-opus-4-8` | |
 | Sonnet 4.6 | `us.anthropic.claude-sonnet-4-6` | |
 | Sonnet 4.5 | `us.anthropic.claude-sonnet-4-5-20250929-v1:0` | `sonnet` / バックグラウンドのデフォルト |
@@ -466,7 +482,7 @@ Bedrock では Fable 系、Sonnet 5 以降、Opus 4.7 以降が、標準で 100 
 |---|---|
 | `AccessDeniedException` | ① Step 2 のユースケースフォームが未提出 → 提出する。② IAM ポリシーがユーザーに付いていない → Step 3 を確認。③ Marketplace の権限が足りない → Step 3-1 のポリシーの 2 つ目のブロックを確認。 |
 | `on-demand throughput isn't supported` | モデル ID に推論プロファイル ID（`us.anthropic.…` のように接頭辞付き）を指定してください。 |
-| モデルがリージョンで使えない | `aws bedrock list-inference-profiles --region <リージョン>` で使えるモデルを確認し、必要なら `AWS_REGION` を `us-east-1` に変えます。 |
+| Opus 5.5 が `us-west-2` で使えない | Step 5-3 のコマンドで `us-west-2` から使える Opus の ID を確認し、`ANTHROPIC_DEFAULT_OPUS_MODEL` をその ID（例: `us.anthropic.claude-opus-4-8`）に変えます。どうしても Opus 5.5 を使いたい場合は、`AWS_REGION` を別の米国リージョン（例: `us-east-1`）にして同じコマンドで確認します。 |
 | `/status` が個人プランのまま | `settings.json` の JSON 書式が壊れていないか（Step 6 方法 2 の 5）、Claude Code を再起動したかを確認します。 |
 | `Signature expired` / `InvalidSignatureException` など署名エラー | **WSL2 の時計のずれ**が原因のことがよくあります（PC のスリープ復帰後など）。Windows の PowerShell で `wsl --shutdown` を実行してから Ubuntu を開き直すか、Ubuntu で `sudo hwclock -s` を実行します。`date` コマンドで時刻を確認できます。 |
 | `aws sso login` でブラウザが開かない（SSO 利用時） | WSL2 には Windows のブラウザを開く仕組みが標準で入っていないことがあります。`sudo apt install -y wslu` を入れて `export BROWSER=wslview` を設定するか、`aws sso login --profile <名前> --use-device-code` で表示される URL とコードを Windows のブラウザで開きます。 |
@@ -482,6 +498,8 @@ Bedrock では Fable 系、Sonnet 5 以降、Opus 4.7 以降が、標準で 100 
 
 Claude Code は AWS SDK の標準の認証情報チェーンを使うので、以下の方法も使えます。
 
+> どの方式でも、Opus を使うための `"model": "opus"` と `"ANTHROPIC_DEFAULT_OPUS_MODEL": "us.anthropic.claude-opus-5-5"` は、Step 6 方法 2 と同じように追加してください（以下の例では省略しています）。
+
 ### A-1. Bedrock API キー
 
 Bedrock コンソールの **API キー** 画面で発行したキーを使う方法です。IAM ユーザーやアクセスキーを作らずに済みます。
@@ -493,7 +511,7 @@ Bedrock コンソールの **API キー** 画面で発行したキーを使う�
 {
   "env": {
     "CLAUDE_CODE_USE_BEDROCK": "1",
-    "AWS_REGION": "us-east-1",
+    "AWS_REGION": "us-west-2",
     "AWS_BEARER_TOKEN_BEDROCK": "（発行した Bedrock API キー）"
   }
 }
@@ -521,7 +539,7 @@ aws sso login --profile my-sso
   "env": {
     "CLAUDE_CODE_USE_BEDROCK": "1",
     "AWS_PROFILE": "my-sso",
-    "AWS_REGION": "us-east-1"
+    "AWS_REGION": "us-west-2"
   }
 }
 ```
@@ -559,7 +577,7 @@ export AWS_SESSION_TOKEN=your-session-token   # 一時的な認証情報のと�
     "CLAUDE_CODE_USE_BEDROCK": "1",
     "CLAUDE_CODE_USE_MANTLE": "1",
     "AWS_PROFILE": "claude-bedrock",
-    "AWS_REGION": "us-east-1"
+    "AWS_REGION": "us-west-2"
   }
 }
 ```
