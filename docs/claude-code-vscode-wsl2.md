@@ -1,231 +1,212 @@
-# WSL2 上の Claude Code（Bedrock 設定済み）を VS Code から使う
+# Windows の VS Code から WSL2 の Claude Code を使う
 
-Windows の VS Code から、WSL2 Ubuntu に設定した Claude Code（Amazon Bedrock・us-west-2・Opus）を使う手順です。
+Windows にインストールした VS Code から、WSL2 Ubuntu に構築した Claude Code（Amazon Bedrock・us-west-2・Opus 設定済み）を使えるか調べ、使える方法の手順をまとめました。
 
 - 最終確認日: 2026-12-13
-- 前提: [claude-code-bedrock-setup-wsl2.md](claude-code-bedrock-setup-wsl2.md) の手順で、WSL2 の `~/.claude/settings.json` に Bedrock の設定が済んでいること
-- 各手順は公式ドキュメントで確認できた内容だけで書いています。出典は各節と末尾の「出典」にまとめています。
+- 対象の構成:
+
+  ```
+  Windows
+  ├─ VS Code（Windows にインストール済み）
+  └─ WSL2 Ubuntu
+      └─ Claude Code（claude コマンド。Bedrock の設定済み）
+  ```
+
+- **VS Code を WSL2 にインストールする必要はありません。** VS Code は Windows に入っているものをそのまま使います。
+- 前提: [claude-code-bedrock-setup-wsl2.md](claude-code-bedrock-setup-wsl2.md) の手順で、WSL2 の Claude Code が Bedrock で動くこと
+- 手順は公式ドキュメントで確認できた内容だけで書いています。出典は末尾にまとめています。
 
 ---
 
 ## 目次
 
-1. [結論: 使えるか](#1-結論-使えるか)
-2. [2 つの使い方](#2-2-つの使い方)
-3. [準備](#3-準備)
-4. [方法 A: VS Code 拡張のチャットパネルで使う](#4-方法-a-vs-code-拡張のチャットパネルで使う)
-5. [方法 B: VS Code のターミナルで CLI を使う](#5-方法-b-vs-code-のターミナルで-cli-を使う)
-6. [Bedrock で使えない機能・制限](#6-bedrock-で使えない機能制限)
-7. [うまくいかないとき](#7-うまくいかないとき)
-8. [公式ドキュメントで確認できなかった点](#8-公式ドキュメントで確認できなかった点)
-9. [出典](#9-出典)
+1. [結論](#1-結論)
+2. [「WSL」拡張とは](#2-wsl拡張とは)
+3. [方法 1（推奨）: WSL 拡張で接続し、ターミナルで WSL2 の claude を使う](#3-方法-1推奨wsl-拡張で接続しターミナルで-wsl2-の-claude-を使う)
+4. [方法 2: WSL 拡張を使わず、ターミナルだけ WSL にする](#4-方法-2wsl-拡張を使わずターミナルだけ-wsl-にする)
+5. [公式に方法が見つからなかったこと](#5-公式に方法が見つからなかったこと)
+6. [うまくいかないとき](#6-うまくいかないとき)
+7. [確認できなかった点](#7-確認できなかった点)
+8. [出典](#8-出典)
 
 ---
 
-## 1. 結論: 使えるか
+## 1. 結論
 
-**使えます。** 根拠は次のとおりです。
+**使えます。** Windows の VS Code に Microsoft 製の「**WSL**」拡張を入れて WSL2 に接続し、VS Code のターミナルで WSL2 の `claude` を起動します。
 
-| 確認したこと | 公式ドキュメントの記述 |
-|---|---|
-| VS Code 拡張は Bedrock に対応している | VS Code 拡張のページに「Use third-party providers」の節があり、Amazon Bedrock に接続する手順が載っています。 |
-| 拡張は WSL2 の `~/.claude/settings.json` の設定を使える | 同じ節に「プロバイダーの環境変数を `~/.claude/settings.json` の `env` ブロックに書けば、**拡張と CLI の両方**が読み込む」とあります。また、拡張の設定ページにも「権限ルール・フック・環境変数は拡張と CLI で共有される設定」とあります。 |
-| WSL に接続した VS Code ウィンドウでの利用が前提になっている | 拡張のドキュメントに「Windows の VS Code ウィンドウが WSL に接続されている場合も `Alt+Y` が使える」「WSL のウィンドウでは VS Code のリモート設定に書く」「WSL に接続している場合は、証明書ファイルと設定を**その環境（WSL 側）に置く**」といった記述があります。 |
-| VS Code のターミナルで動かした CLI と VS Code を連携できる | 「拡張を入れた状態で VS Code の統合ターミナルから `claude` を実行すると、自動で接続される」とあります。 |
-
----
-
-## 2. 2 つの使い方
-
-| | 方法 A: 拡張のチャットパネル | 方法 B: 統合ターミナルで CLI |
+| やりたいこと | 可否 | 内容 |
 |---|---|---|
-| 画面 | エディターの横のチャット画面 | VS Code 下部のターミナル |
-| 動く Claude Code | **拡張に同梱された Claude Code**（WSL に入れた `claude` コマンドとは別のもの） | **WSL に入れた `claude` コマンド** |
-| 設定ファイル | WSL の `~/.claude/settings.json`（CLI と共有） | WSL の `~/.claude/settings.json` |
-| 変更の確認 | エディターで差分を開いて承認 | エディターで差分を開いて承認（拡張と接続時） |
-| 特徴 | マウス操作中心。@メンション、セッション履歴などが使いやすい | CLI のすべてのコマンドと `!`（シェル実行）が使える |
-
-どちらも同じ `~/.claude/settings.json` を読むので、Bedrock（us-west-2・Opus）の設定はそのまま使えます。方法 B を使う場合も、拡張（方法 A の手順 4-1〜4-2）は入れておきます。
+| Windows の VS Code から WSL2 の `claude` を使い、差分表示などで VS Code と連携させる | **○** | **方法 1**。WSL 拡張で WSL2 に接続し、統合ターミナルで `claude` を起動します。 |
+| WSL 拡張を使わず、VS Code のターミナルだけ WSL にして `claude` を使う | **△** | **方法 2**。`claude` の実行はできます。ただし VS Code との連携（差分表示など）が動くかは、公式ドキュメントに記載がありません。 |
+| Windows で動く Claude Code 拡張のチャットパネルから、WSL2 の Claude Code を動かす | **×** | 公式ドキュメントに方法の記載がありません（[5 章](#5-公式に方法が見つからなかったこと)）。 |
 
 ---
 
-## 3. 準備
+## 2. 「WSL」拡張とは
+
+- Windows の VS Code に入れる、Microsoft 製の VS Code 拡張です（ID: `ms-vscode-remote.remote-wsl`）。
+- **VS Code 本体と画面は Windows のまま**です。WSL2 に接続すると、VS Code が WSL2 の中に小さなサーバーを自動で入れ、ターミナルや拡張機能をそのサーバー経由で WSL2 側で動かします。
+- このため、VS Code の統合ターミナルが **WSL2 の Ubuntu のシェル**になり、WSL2 に入れた `claude` をそのまま使えます。
+- Anthropic の Claude Code Desktop も、WSL2 のセッションで「Open in editor」を選ぶと、**Remote - WSL（この拡張）で WSL2 に接続した VS Code** を開きます。Windows の VS Code から WSL2 の Claude Code の作業を開くときの標準的な方法と言えます。
+
+---
+
+## 3. 方法 1（推奨）: WSL 拡張で接続し、ターミナルで WSL2 の claude を使う
 
 ### 3-1. 必要なもの
 
 | もの | 条件 |
 |---|---|
-| VS Code（Windows 側） | **1.94.0 以降** |
-| VS Code の WSL 拡張 | VS Code を WSL に接続するための Microsoft 製拡張（ID: `ms-vscode-remote.remote-wsl`） |
-| Bedrock の設定 | WSL2 の `~/.claude/settings.json` に設定済み（前のドキュメントの Step 6） |
+| VS Code（Windows） | インストール済みのもの。Claude Code 拡張も入れる場合は **1.94.0 以降**（**ヘルプ → バージョン情報** で確認できます） |
+| WSL2 の Claude Code | Bedrock の設定済み（WSL2 の Ubuntu で `claude` を起動し、`/status` で Amazon Bedrock と表示されること） |
 
-VS Code のバージョンは、VS Code のメニュー **ヘルプ → バージョン情報** で確認できます。
+### 3-2. Windows の VS Code に「WSL」拡張を入れる
 
-### 3-2. AWS の認証情報が WSL で有効か確認する
+1. Windows の VS Code を起動します。
+2. 左の **拡張機能** ビューを開きます（`Ctrl+Shift+X`）。
+3. 「**WSL**」で検索し、提供元が **Microsoft**、ID が `ms-vscode-remote.remote-wsl` の拡張を **インストール** します。
 
-WSL2 の Ubuntu ターミナルで実行します。
+### 3-3. VS Code から WSL2 に接続する
 
-```bash
-aws sts get-caller-identity --profile claude-bedrock
-```
+1. `F1`（コマンドパレット）を押します。
+2. **WSL: Connect to WSL** を選びます。既定以外のディストリビューションに接続する場合は **WSL: Connect to WSL using Distro** を選び、`Ubuntu` を選びます。
+3. 初回は、VS Code が WSL2 にサーバーを入れるため少し時間がかかります（初回のみ）。
+4. ウィンドウの**左下に WSL のインジケーター**が表示されたら接続完了です。
 
-アカウント情報が表示されれば OK です。
+> 別の開き方: WSL2 の Ubuntu ターミナルでフォルダーに移動して `code .` を実行しても、**Windows の VS Code** が WSL2 に接続した状態で開きます。
 
-### 3-3. プロジェクトは Linux 側のフォルダーに置く
+### 3-4. WSL2 のプロジェクトフォルダーを開く
 
-作業するプロジェクトは `/mnt/c/...`（Windows のドライブ）ではなく、`/home/...`（Linux 側）に置いてください。公式ドキュメントによると、WSL で Windows 側のファイルを扱うと読み込みが遅く、Claude Code の検索で見つかる件数が減ることがあります。
+1. 接続したウィンドウで **ファイル → フォルダーを開く** を選びます。
+2. WSL2 の Linux 側のフォルダー（例: `/home/<ユーザー名>/your-project`）を選びます。
 
----
+> 公式ドキュメントでは、プロジェクトを `/mnt/c/...`（Windows のドライブ）ではなく `/home/...`（Linux 側）に置くよう勧めています。WSL で Windows 側のファイルを扱うと読み込みが遅く、Claude Code の検索結果が少なくなることがあるためです。
 
-## 4. 方法 A: VS Code 拡張のチャットパネルで使う
+### 3-5. Claude Code 拡張を入れる（VS Code と連携させる場合）
 
-### 4-1. VS Code を WSL に接続して開く
+公式ドキュメントでは、統合ターミナルの `claude` が VS Code と自動でつながる条件を「Claude Code 拡張がインストールされていること」としています。差分表示などの連携を使う場合は入れておきます。
 
-1. WSL2 の Ubuntu ターミナルで、プロジェクトのフォルダーに移動します。
+1. WSL2 に接続したウィンドウで、拡張機能ビュー（`Ctrl+Shift+X`）を開きます。
+2. 「**Claude Code**」で検索し、提供元が Anthropic の拡張（ID: `anthropic.claude-code`）を **インストール** します。
+3. 拡張機能ビューでは、「ローカル - インストール済み」と WSL 側のグループに分かれて表示されます。Windows 側（ローカル）にすでに入っていて、グレー表示（無効）になっている場合は、表示されている **インストール** ボタンで WSL 側にも入れます。
+
+> 連携を使わず、ターミナルで `claude` を動かすだけならこの手順は不要です。
+
+### 3-6. 統合ターミナルで WSL2 の claude を起動する
+
+1. `` Ctrl+` `` で統合ターミナルを開きます。WSL2 に接続したウィンドウなので、**WSL2 の Ubuntu のシェル**が開きます。
+2. WSL2 に入れた `claude` が使われることを確認します。
 
    ```bash
-   cd ~/your-project
+   which claude
    ```
 
-2. VS Code で開きます。
+   WSL2 にインストールした場所（ネイティブインストールなら `~/.local/bin/claude`）が表示されれば OK です。Claude Code 拡張は `claude` コマンドを PATH に追加しないので、ここで見つかるのは WSL2 に入れた Claude Code です。
 
-   ```bash
-   code .
-   ```
-
-3. Windows の VS Code が、**WSL に接続した状態**でフォルダーを開きます。初回だけ、VS Code が WSL 側に必要なもの（小さなサーバー）をインストールするため少し時間がかかります。
-
-> VS Code は WSL の中にサーバーを入れ、拡張機能をそのサーバー上（WSL 側）で動かします。
-
-### 4-2. Claude Code 拡張を WSL 側にインストールする
-
-1. WSL に接続したウィンドウで、左の **拡張機能** ビューを開きます（`Ctrl+Shift+X`）。
-2. 「**Claude Code**」を検索し、提供元が Anthropic の拡張（ID: `anthropic.claude-code`）を選んで **インストール** を押します。
-3. 拡張機能ビューでは、拡張が「ローカル - インストール済み」と「WSL」側のグループに分かれて表示されます。Claude Code が **WSL 側のグループに表示されている**ことを確認します。
-   - すでに Windows 側（ローカル）に Claude Code 拡張を入れていると、WSL ウィンドウではグレー表示（無効）になっていることがあります。その場合は表示されている **インストール**（WSL へのインストール）ボタンを押して、WSL 側にも入れます。
-
-### 4-3. ログイン画面を出さない設定にする
-
-Bedrock のようなサードパーティーのプロバイダーを使うときは、claude.ai のログイン画面を無効にします。
-
-1. VS Code の設定を開きます（`Ctrl+,`）。
-2. 検索欄に `claudeCode.disableLoginPrompt` と入力します。
-3. **Disable Login Prompt** のチェックボックスにチェックを入れます。
-
-> WSL に接続したウィンドウでは、設定画面に「ユーザー」と「リモート [WSL: Ubuntu]」のタブがあります。公式ドキュメントでは、別の設定（`initialPermissionMode`）について「WSL のウィンドウではリモート設定に書く」と案内しています。チェックを入れてもログイン画面が出る場合は、「リモート [WSL: Ubuntu]」タブ側でもチェックを入れてください。
-
-### 4-4. Bedrock の設定を確認する
-
-拡張は WSL の `~/.claude/settings.json` の `env` ブロックを読み込みます。前のドキュメントで設定済みなら、追加の作業は不要です。念のため内容を確認します（WSL のターミナルで実行）。
-
-```bash
-cat ~/.claude/settings.json
-```
-
-`CLAUDE_CODE_USE_BEDROCK`、`AWS_PROFILE`、`AWS_REGION`（`us-west-2`）、`ANTHROPIC_DEFAULT_OPUS_MODEL` が入っていれば OK です。
-
-> **注意:** Bedrock の環境変数を `~/.bashrc` の `export` だけで設定している場合、拡張から見えないことがあります（公式のトラブルシューティングに「ターミナルでは動くのに拡張で動かない場合、IDE がシェルの環境変数を引き継いでいない可能性がある」とあります）。拡張と CLI の両方で使えるよう、`~/.claude/settings.json` の `env` に書いてください。
-
-### 4-5. チャットパネルを開く
-
-拡張をインストールした後や設定を変えた後は、ウィンドウを開き直すと確実です（コマンドパレットの **Developer: Reload Window**、またはウィンドウを閉じて `code .` で開き直す）。
-
-開き方は次のどれでも構いません。
-
-- 何かファイルを開き、エディター右上の **Claude のアイコン（オレンジの星形）** をクリック
-- 画面下部のステータスバーの **Claude Code** をクリック
-- コマンドパレット（`Ctrl+Shift+P`）で **Claude Code: Open in New Tab**
-- キーボード: `Alt+Y`（入力欄にフォーカス）、`Shift+Alt+Y`（新しいタブで開く）。WSL に接続したウィンドウでも同じキーが使えます。
-
-### 4-6. 動作を確認する
-
-1. 入力欄の下に表示されているモデル名が Opus になっていることを確認します。違う場合は、モデル名をクリックするか `/model` と入力して Opus を選びます。
-2. 「こんにちは」などと送り、返事が返ってくれば Bedrock 経由で動いています。
-
-### 4-7. 基本的な使い方
-
-| 操作 | 方法 |
-|---|---|
-| 送信 / 改行 | `Enter` で送信、`Shift+Enter` で改行 |
-| ファイルを指定する | 入力欄で `@` とファイル名の一部を入力して候補から選ぶ（例: `@auth` → `auth.js`）。`Alt+K` でも挿入できます。エクスプローラーでファイルを右クリック → **Claude Code: Add to Chat** でも追加できます |
-| 選択範囲を渡す | 何もしなくても、開いているファイルと選択中のテキストが Claude に伝わります |
-| ファイルを添付 | 入力欄の `+` |
-| コマンド一覧 | 入力欄で `/` |
-| 権限モードの切り替え | 入力欄の下のモード名（例: **Auto**）をクリック。**Auto**（別のモデルが操作を確認）、**Manual**（編集やコマンドの前に毎回確認）、**Plan**（計画を示して承認を待つ）、**Accept edits**（ワークスペース内の編集は確認なし） |
-| 変更の確認 | Manual モードでは、編集の前にエディターに差分が開きます。差分は開いたまま保存せずに、チャットパネルの **Yes** / **No** で答えます |
-| 過去の会話 | チャットパネル上部の **Session history** ボタン |
-| 会話を巻き戻す | 送ったメッセージにマウスを乗せ、曲がった矢印のボタン → **Rewind code to here** |
-| 閉じたセッションを開き直す | `Ctrl+Shift+T` |
-
----
-
-## 5. 方法 B: VS Code のターミナルで CLI を使う
-
-WSL に入れた `claude` コマンドを VS Code の統合ターミナルで使い、差分表示などを VS Code と連携させる方法です。
-
-1. 4-1 の手順で、VS Code を WSL に接続して開きます。
-2. 4-2 の手順で、Claude Code 拡張を WSL 側に入れておきます（CLI と VS Code の連携に拡張が必要です）。
-3. `` Ctrl+` `` で統合ターミナルを開きます（WSL に接続したウィンドウなので、WSL の Ubuntu のシェルが開きます）。
-4. `claude` を実行します。**自動で VS Code と接続されます。**
+3. 起動します。
 
    ```bash
    claude
    ```
 
-5. `/status` で、プロバイダーが Amazon Bedrock、リージョンが `us-west-2` になっていることを確認します。
+   Claude Code 拡張を入れていれば、**自動で VS Code と接続**されます。
 
-接続すると、次のことができるようになります。
+4. `/status` を実行し、プロバイダーが **Amazon Bedrock**、リージョンが **us-west-2**、モデルが Opus になっていることを確認します。WSL2 の `~/.claude/settings.json` の設定がそのまま使われます。
 
-- Claude の変更の差分が VS Code のエディターで開く
-- エディターで選択中のテキストと、開いているファイルのパスがプロンプトと一緒に送られる
+### 3-7. VS Code との連携でできること
+
+Claude Code 拡張と接続していると、次のことができます。
+
+- Claude が変更するときの差分が、VS Code のエディターで開く
+- エディターで選択中のテキストと、開いているファイルのパスが、プロンプトと一緒に送られる
 - VS Code の「問題」パネルのエラー・警告を Claude が読める
 
-> VS Code の外のターミナル（Windows Terminal など）で `claude` を動かす場合は、VS Code で開いているフォルダーで `claude` を実行し、`/ide` と入力して VS Code を選びます。
+> 自動で接続されないときは、`claude` の中で `/ide` と入力して VS Code を選びます。
+
+### 3-8. 補足: チャットパネルについて
+
+WSL2 に接続したウィンドウでは Claude Code 拡張のチャットパネル（エディター右上のオレンジの星形アイコン）も使えます。ただし次の点に注意してください。
+
+- チャットパネルで動くのは**拡張に同梱された Claude Code** で、WSL2 に入れた `claude` コマンドとは別のものです。
+- 設定（`~/.claude/settings.json`）は CLI と共有されるので、Bedrock の設定は読み込まれます。Bedrock で使う場合は、VS Code の設定で `claudeCode.disableLoginPrompt` にチェックを入れて、claude.ai のログイン画面を無効にします。
+
+**WSL2 に構築した Claude Code そのものを使いたい場合は、3-6 の統合ターミナルを使ってください。**
 
 ---
 
-## 6. Bedrock で使えない機能・制限
+## 4. 方法 2: WSL 拡張を使わず、ターミナルだけ WSL にする
 
-| 制限 | 内容 |
-|---|---|
-| claude.ai アカウントが必要な機能 | プランの使用量バー、音声入力、クラウドセッションの再開は、サードパーティーのプロバイダーでは使えません。 |
-| ターミナルとタブの参照（拡張） | チャットパネルから Claude がターミナルのコマンドや開いているタブを参照する機能は、Amazon Bedrock では使えません。 |
-| WebSearch | Bedrock では WebSearch ツールが使えません（拡張・CLI 共通）。 |
-| CLI 専用の機能（拡張） | 一部のコマンドと `!` のシェル実行は CLI だけで使えます。必要なときは方法 B を使います。 |
-| 拡張に同梱された Claude Code | 方法 A では、拡張に同梱された Claude Code が動きます（WSL に入れた `claude` とはバージョンが別）。新しいモデルを使うには、拡張も最新に更新してください。 |
+WSL 拡張を入れず、Windows のフォルダーを開いた普段の VS Code ウィンドウのまま、ターミナルだけを WSL2 にする方法です。
+
+### 手順
+
+1. Windows の VS Code で `Ctrl+Shift+P` を押し、**Terminal: Select Default Profile** を選びます。
+2. 一覧から WSL のプロファイル（例: **Ubuntu (WSL)**）を選びます。VS Code は WSL のプロファイルを自動で検出して一覧に出します。
+3. `` Ctrl+` `` でターミナルを開くと、WSL2 の Ubuntu のシェルが開きます。
+4. `claude` を実行します。
+
+### 注意
+
+- **VS Code との連携（差分表示、選択範囲の送信、`/ide`）が動くかは、公式ドキュメントに記載がありません。** この連携は VS Code 拡張が起動するローカルのサーバーを使います。Windows の VS Code と WSL2 の `claude` の間で使う場合については、VS Code 向けのドキュメントに説明がありません。なお JetBrains IDE 向けのドキュメントには、「WSL2 の Claude Code と Windows の IDE の接続が、WSL2 のネットワーク（NAT）や Windows ファイアウォールで妨げられることがある」と書かれています。
+- Windows のフォルダーは WSL2 から `/mnt/c/...` として見えます。公式ドキュメントによると、`/mnt/c/...` のプロジェクトでは Claude Code の検索が遅くなったり、結果が少なくなったりすることがあります。
+
+**ターミナルで `claude` を動かすだけなら使えますが、連携も使いたい場合は方法 1 にしてください。**
 
 ---
 
-## 7. うまくいかないとき
+## 5. 公式に方法が見つからなかったこと
+
+**WSL 拡張で接続していない Windows の VS Code で、Claude Code 拡張のチャットパネルから WSL2 の Claude Code を動かす方法**は、公式ドキュメントに記載がありませんでした。
+
+- Claude Code 拡張のチャットパネルは、拡張に同梱された Claude Code で動きます。
+- Windows では、Claude Code の設定フォルダー `~/.claude` は `%USERPROFILE%\.claude` を指します。WSL2 の `~/.claude/settings.json`（Bedrock の設定）とは別の場所です。
+- 拡張には `claudeCode.claudeProcessWrapper`（Claude のプロセスを起動する実行ファイルを指定する設定）がありますが、ドキュメント上の用途は「拡張に自分のプラットフォーム用のバイナリが含まれていない場合に、別にインストールした `claude` を指定する」ことです。WSL2 の `claude` を起動する使い方は書かれていません。
+
+---
+
+## 6. うまくいかないとき
 
 | 症状 | 対処 |
 |---|---|
-| チャットパネルで claude.ai のログイン画面が出る | 4-3 の `claudeCode.disableLoginPrompt` を確認します（「リモート [WSL: Ubuntu]」タブ側も）。 |
-| ターミナルでは動くのに拡張で認証エラー（`Could not load credentials from any providers` など） | Bedrock の環境変数を `~/.bashrc` ではなく `~/.claude/settings.json` の `env` に書きます。WSL のターミナルで `aws sts get-caller-identity --profile claude-bedrock` が通るかも確認します。 |
-| `/ide` で `No available IDEs detected` | 拡張がインストールされているか、`claude` を実行したフォルダーが VS Code で開かれているかを確認します。 |
-| Claude の検索でファイルが見つからない・遅い | プロジェクトを `/mnt/c/...` から `/home/...` に移します（3-3）。 |
-
-前のドキュメントの[トラブルシューティング](claude-code-bedrock-setup-wsl2.md#トラブルシューティング)（WSL2 の時計のずれなど）も参考にしてください。
+| 統合ターミナルで `claude` が見つからない | ウィンドウ左下に WSL のインジケーターがあり、WSL2 に接続しているか確認します。Claude Code 拡張は `claude` コマンドを PATH に追加しないため、WSL2 に Claude Code をインストールしてある必要があります。 |
+| `/ide` で `No available IDEs detected` | Claude Code 拡張がインストールされているか、`claude` を実行したフォルダーが VS Code で開かれているかを確認します。 |
+| `/status` が Bedrock になっていない | WSL2 の `~/.claude/settings.json` の `env` に Bedrock の設定があるか確認します（前のドキュメントの Step 6）。 |
+| Bedrock の認証エラー | 統合ターミナルで `aws sts get-caller-identity --profile claude-bedrock` を実行し、AWS の認証情報が有効か確認します。 |
+| 検索が遅い・ファイルが見つからない | プロジェクトを `/mnt/c/...` から `/home/...` に移します。 |
 
 ---
 
-## 8. 公式ドキュメントで確認できなかった点
+## 7. 確認できなかった点
 
-- **拡張が WSL 側で動くことの明記:** Anthropic のドキュメントは WSL に接続したウィンドウでの使い方（キー操作、リモート設定、証明書を WSL 側に置くこと）に触れていますが、「拡張は WSL 側にインストールされて動く」とはっきり書いた箇所はありませんでした。
-- **VS Code の WSL ドキュメントと Marketplace のページ:** 調査環境のネットワーク制限で直接読めず、VS Code の WSL 接続の仕組み（`code .`、拡張の表示）は検索結果で確認しました。
-- **`claudeCode.disableLoginPrompt` を書く場所:** ユーザー設定とリモート設定のどちらに書くべきかは、ドキュメントに明記がありませんでした。
+- **VS Code の公式ページを直接読めていない:** VS Code の公式ページ（code.visualstudio.com）は調査環境のネットワーク制限で直接読めませんでした。WSL 拡張の接続方法、拡張機能の表示、ターミナルのプロファイルについては、検索結果に出た公式ページの内容で確認しています。
+- **方法 1 の組み合わせそのものは明記されていない:** Claude Code のドキュメントは、次の 3 点をそれぞれ説明しています。
+  - 統合ターミナルで `claude` を起動すると自動で接続されること
+  - WSL に接続した VS Code ウィンドウでの使い方
+  - Claude Code Desktop が Remote - WSL で VS Code を開くこと
+
+  ただし「WSL に接続したウィンドウの統合ターミナルで `claude` を起動すると連携する」という組み合わせそのものを書いた箇所はありませんでした。
 - **実機での動作:** この手順は実際の Windows + WSL2 環境では試していません。
 
 ---
 
-## 9. 出典
+## 8. 出典
 
-- Claude Code VS Code 拡張: https://code.claude.com/docs/en/vs-code
-- VS Code 拡張の使い方: https://code.claude.com/docs/en/vs-code-guide
-- VS Code 拡張の設定とショートカット: https://code.claude.com/docs/en/vs-code-settings
+Claude Code（Anthropic）
+
+- VS Code 拡張: https://code.claude.com/docs/en/vs-code
+- VS Code 拡張の設定（「Run the Claude Code CLI with VS Code」を含む）: https://code.claude.com/docs/en/vs-code-settings
 - VS Code 拡張のトラブルシューティング: https://code.claude.com/docs/en/vs-code-troubleshooting
+- インストール（Windows / WSL）: https://code.claude.com/docs/en/setup
 - インストールのトラブルシューティング: https://code.claude.com/docs/en/troubleshoot-install
-- Claude Code のトラブルシューティング（WSL の検索性能）: https://code.claude.com/docs/en/troubleshooting
-- Claude Code on Amazon Bedrock: https://code.claude.com/docs/en/amazon-bedrock
-- VS Code: Developing in WSL: https://code.visualstudio.com/docs/remote/wsl
-- VS Code: Remote development in WSL（チュートリアル）: https://code.visualstudio.com/docs/remote/wsl-tutorial
+- トラブルシューティング（WSL の検索性能）: https://code.claude.com/docs/en/troubleshooting
+- Claude Code Desktop in WSL（Remote - WSL で VS Code を開く）: https://code.claude.com/docs/en/desktop-wsl
+- JetBrains（WSL2 のネットワークに関する記述）: https://code.claude.com/docs/en/jetbrains
+- 設定（Windows の `~/.claude` の場所）: https://code.claude.com/docs/en/settings
+
+VS Code（Microsoft）
+
+- Developing in WSL: https://code.visualstudio.com/docs/remote/wsl
+- Remote development in WSL（チュートリアル）: https://code.visualstudio.com/docs/remote/wsl-tutorial
+- Terminal Profiles: https://code.visualstudio.com/docs/terminal/profiles
+- Supporting Remote Development: https://code.visualstudio.com/api/advanced-topics/remote-extensions
